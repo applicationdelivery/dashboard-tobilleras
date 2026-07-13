@@ -267,7 +267,7 @@ const CLIENT_ID  = '0c41647e-99b4-4736-8702-4f72d94bc0f2';
 const REDIRECT   = 'https://applicationdelivery.github.io/dashboard-tobilleras/dashboard-buddi.html';
 const SITE_HOST  = 'sgsvsa.sharepoint.com';
 const SITE_PATH  = '/sites/CRITEC-Tobilleras';
-const FILE_ID    = '2446516a-84ef-4ce7-a315-f9e9f181168b';
+const FILE_NAME  = 'Equipo para diagnostico BUDDI.xlsx';
 const SHEET_NAME = 'CT';
 const SCOPES     = ['https://graph.microsoft.com/Sites.Read.All','https://graph.microsoft.com/User.Read'];
 
@@ -338,7 +338,11 @@ async function getToken(){
    FETCH EXCEL
 ══════════════════════════════════════ */
 async function getFileIds(token){
-  if(_driveId&&_fileId) return;
+  // Siempre resolvemos por NOMBRE, no por ID: así, si reemplazas el Excel
+  // por uno nuevo con el mismo nombre (aunque cambie el ID interno de
+  // SharePoint), el dashboard lo sigue encontrando sin tocar el código.
+  _driveId=null; _fileId=null;
+
   const r0=await fetch(`https://graph.microsoft.com/v1.0/sites/${SITE_HOST}:${SITE_PATH}`,
     {headers:{'Authorization':'Bearer '+token}});
   if(!r0.ok) throw new Error('No se pudo obtener el site: '+r0.status);
@@ -347,14 +351,22 @@ async function getFileIds(token){
     {headers:{'Authorization':'Bearer '+token}});
   if(!r1.ok) throw new Error('No se pudo acceder al drive: '+r1.status);
   _driveId=(await r1.json()).id;
-  const r2=await fetch(`https://graph.microsoft.com/v1.0/drives/${_driveId}/items/${FILE_ID}`,
+
+  // 1) Intento directo: el archivo está en la raíz de la biblioteca
+  //    (root ya equivale a "Documentos compartidos" en un drive de sitio).
+  const rDirect=await fetch(
+    `https://graph.microsoft.com/v1.0/drives/${_driveId}/root:/${encodeURIComponent(FILE_NAME)}`,
     {headers:{'Authorization':'Bearer '+token}});
-  if(r2.ok){_fileId=(await r2.json()).id;return;}
-  const r3=await fetch(`https://graph.microsoft.com/v1.0/drives/${_driveId}/root:/${encodeURIComponent('Documentos compartidos')}:/children`,
+  if(rDirect.ok){_fileId=(await rDirect.json()).id;return;}
+
+  // 2) Respaldo: búsqueda recursiva por si el archivo quedó en una subcarpeta.
+  const rSearch=await fetch(
+    `https://graph.microsoft.com/v1.0/drives/${_driveId}/root/search(q='${encodeURIComponent(FILE_NAME)}')`,
     {headers:{'Authorization':'Bearer '+token}});
-  if(!r3.ok) throw new Error('No se pudo listar la carpeta: '+r3.status);
-  const found=(await r3.json()).value?.find(i=>i.name==='Equipo para diagnostico BUDDI.xlsx');
-  if(!found) throw new Error('Archivo no encontrado.');
+  if(!rSearch.ok) throw new Error('No se pudo buscar el archivo: '+rSearch.status);
+  const results=(await rSearch.json()).value||[];
+  const found=results.find(i=>i.name===FILE_NAME) || results[0];
+  if(!found) throw new Error(`Archivo "${FILE_NAME}" no encontrado en el sitio.`);
   _fileId=found.id;
 }
 
