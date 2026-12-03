@@ -88,7 +88,7 @@ function loginView(){$('#root').innerHTML=`<div id="login"><div class="card"><h1
  const go=async()=>{const u=$('#u').value.trim().toLowerCase();
   const{error}=await sb.auth.signInWithPassword({email:u+'@inventario.app',password:$('#p').value});
   error?$('#le').textContent='Error: '+error.message:boot()};
- $('#go').onclick=go;$('#p').onkeydown=e=>e.key==='Enter'&&go()}
+ $('#go').onclick=go;$('#p').onkeydown=e=>{if(e.key==='Enter')go()}}
 async function boot(){try{const c=await DB.cfgGet();if(c)S.cfg={...DEF,...c}}catch(e){}
  $('#root').innerHTML=(demo?'<div class="demo">MODO DEMO: los datos se guardan solo en este navegador</div>':'')+
  `<div id="app"><nav><h2>📦 Inventario</h2>
@@ -121,7 +121,7 @@ async function nueva(){let masivo=false;
  <div><label>Ubicación</label><select id="ub">${ESTANTES.map(e=>`<option>${e}</option>`).join('')}</select></div></div>
  <div class="row"><button class="btn" id="sv">Guardar</button><button class="btn sec" id="mm">${masivo?'Ingreso individual':'Ingreso masivo'}</button></div><div id="res"></div></div>`;
  $('#mm').onclick=()=>{masivo=!masivo;draw()};$('#sv').onclick=guardar;
- if(!masivo)$('#cod').onkeydown=e=>e.key==='Enter'&&guardar()};
+ if(!masivo)$('#cod').onkeydown=e=>{if(e.key==='Enter')guardar()}};
  const guardar=async()=>{const yr=$('#yr').value,ub=$('#ub').value,raw=masivo?$('#lista').value.split(/\n/):[$('#cod').value];
   const val=[],err=[],dup=[],seen=new Set();
   raw.filter(x=>x.trim()).forEach(x=>{const c=norm(x,yr);if(!c)err.push(x.trim());else if(seen.has(c))dup.push(c);else{seen.add(c);val.push(c)}});
@@ -149,7 +149,7 @@ async function consulta(){
   if(!code)return $('#out').innerHTML='<div class="msg err">Formato inválido</div>';
   const b=await DB.get(code);if(!b)return $('#out').innerHTML=`<div class="msg err">No se encontró ${esc(code)}</div>`;
   $('#out').innerHTML=tarjeta(b);const eb=$('#elb');if(eb)eb.onclick=()=>go('elab',b.codigo)};
- $('#bs').onclick=()=>buscar();$('#q').onkeydown=e=>e.key==='Enter'&&buscar();
+ $('#bs').onclick=()=>buscar();$('#q').onkeydown=e=>{if(e.key==='Enter')buscar()};
  if(S.arg){$('#q').value=S.arg;buscar(S.arg)}else $('#q').focus()}
 
 // ---------- Elaborar ----------
