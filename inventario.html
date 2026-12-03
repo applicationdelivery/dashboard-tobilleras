@@ -35,6 +35,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:var(--bg)}
 #login{max-width:320px;margin:12vh auto;padding:0 16px}#login input{width:100%;margin-bottom:10px}
 .demo{background:var(--warn);color:#000;text-align:center;padding:4px;font-size:13px}
 input,textarea,select{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;caret-color:#111;opacity:1!important;pointer-events:auto!important;user-select:text!important}
+input::placeholder,textarea::placeholder{color:#8a94a0!important;-webkit-text-fill-color:#8a94a0!important;opacity:1!important}
 @media(max-width:700px){#app{flex-direction:column}nav{width:100%;flex-direction:row;flex-wrap:wrap;border:0}nav h2,nav .sp{display:none}}
 </style></head><body>
 <div id="root"></div>
@@ -43,7 +44,7 @@ input,textarea,select{background:#fff!important;color:#111!important;-webkit-tex
 const CFG={URL:'https://gxquzewpgakbifovrumu.supabase.co',KEY:'sb_publishable_VnxWOqz_74Xz3NIrRcgSMg_HcIq0xIP'};   // vacío = modo demo (datos locales en este navegador)
 // ========================================================================================
 const demo=!CFG.URL, sb=demo?null:supabase.createClient(CFG.URL,CFG.KEY);
-const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const safe=f=>async(...a)=>{try{await f(...a)}catch(e){const r=document.querySelector('#res');const h='<div class="msg err">Error: '+esc(e.message||e)+'</div>';r?r.innerHTML=h:alert('Error: '+(e.message||e))}},$=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=()=>new Date().toLocaleDateString('sv'), YEAR=new Date().getFullYear();
 const fd=d=>d?d.split('-').reverse().join('/'):'—';
 const DEF={operadores:['Nick','Allan','Josue'],destino:'CTE202601'};
@@ -122,7 +123,7 @@ async function nueva(){let masivo=false;
  <div class="row"><button class="btn" id="sv">Guardar</button><button class="btn sec" id="mm">${masivo?'Ingreso individual':'Ingreso masivo'}</button></div><div id="res"></div></div>`;
  $('#mm').onclick=()=>{masivo=!masivo;draw()};$('#sv').onclick=guardar;
  if(!masivo)$('#cod').onkeydown=e=>{if(e.key==='Enter')guardar()}};
- const guardar=async()=>{const yr=$('#yr').value,ub=$('#ub').value,raw=masivo?$('#lista').value.split(/\n/):[$('#cod').value];
+ const guardar=safe(async()=>{const yr=$('#yr').value,ub=$('#ub').value,raw=masivo?$('#lista').value.split(/\n/):[$('#cod').value];
   const val=[],err=[],dup=[],seen=new Set();
   raw.filter(x=>x.trim()).forEach(x=>{const c=norm(x,yr);if(!c)err.push(x.trim());else if(seen.has(c))dup.push(c);else{seen.add(c);val.push(c)}});
   let ex=[];if(val.length)ex=await DB.existentes(val);
@@ -133,7 +134,7 @@ async function nueva(){let masivo=false;
   if(dup.length)h+=`<div class="msg err">Repetidas en la lista (descartadas):\n${dup.join('\n')}</div>`;
   if(err.length)h+=`<div class="msg err">Formato inválido:\n${err.map(esc).join('\n')}</div>`;
   if(!h)h='<div class="msg err">No hay nada que guardar</div>';
-  $('#res').innerHTML=h;if(nuevas.length){if(masivo)$('#lista').value='';else{$('#cod').value='';$('#cod').focus()}}};
+  $('#res').innerHTML=h;if(nuevas.length){if(masivo)$('#lista').value='';else{$('#cod').value='';$('#cod').focus()}}});
  draw()}
 
 // ---------- Consulta ----------
@@ -161,10 +162,10 @@ async function elab(){const code=S.arg,sel=(id,l,o)=>`<div><label>${l}</label><s
  <p style="color:var(--mut)">Ubicación destino: <b>${esc(S.cfg.destino)}</b></p>
  <div class="row"><button class="btn" id="sv">Guardar</button><button class="btn sec" id="cx">Cancelar</button></div><div id="res"></div></div>`;
  $('#cx').onclick=()=>go('consulta',code);
- $('#sv').onclick=async()=>{const k=['smarttag','bateria','cargador','beacon','correa','placas','pines','manipulacion','elaborado_por'],p={};
+ $('#sv').onclick=safe(async()=>{const k=['smarttag','bateria','cargador','beacon','correa','placas','pines','manipulacion','elaborado_por'],p={};
   for(const f of k){p[f]=$('#'+f).value;if(!p[f])return $('#res').innerHTML='<div class="msg err">Completa todos los campos</div>'}
   p.estado='Elaborado';p.fecha_elaborado=today();p.ubicacion=S.cfg.destino;
-  await DB.actualizar(code,p);go('consulta',code)}}
+  await DB.actualizar(code,p);go('consulta',code)})}
 
 // ---------- Inventario ----------
 async function inv(){const r=(await DB.resumen()).filter(b=>b.estado==='Pendiente'),cnt={};
@@ -183,9 +184,9 @@ async function aj(){$('#main').innerHTML=`<h1>Ajustes</h1><div class="card">
  <label>Ubicación destino de elaborados (caja actual)</label><input id="ds" value="${esc(S.cfg.destino)}">
  <p style="color:var(--mut);font-size:13px">Cuando se llene la caja, cambia este nombre. Solo afecta a las bolsas que se elaboren desde ahora.</p>
  <button class="btn" id="sv">Guardar</button><div id="res"></div></div>`;
- $('#sv').onclick=async()=>{const op=$('#op').value.split('\n').map(x=>x.trim()).filter(Boolean),ds=$('#ds').value.trim().toUpperCase();
+ $('#sv').onclick=safe(async()=>{const op=$('#op').value.split('\n').map(x=>x.trim()).filter(Boolean),ds=$('#ds').value.trim().toUpperCase();
   if(!op.length||!ds)return $('#res').innerHTML='<div class="msg err">Completa ambos campos</div>';
-  S.cfg={operadores:op,destino:ds};await DB.cfgSet(S.cfg);$('#res').innerHTML='<div class="msg ok">Guardado</div>'}}
+  S.cfg={operadores:op,destino:ds};await DB.cfgSet(S.cfg);$('#res').innerHTML='<div class="msg ok">Guardado</div>'})}
 
 start();
 </script></body></html>
