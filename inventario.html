@@ -13,7 +13,7 @@ nav h2{font-size:16px;margin:0 6px 10px}
 nav button{text-align:left;background:none;border:0;color:var(--tx);padding:10px;border-radius:8px;font-size:15px;cursor:pointer}
 nav button.on,nav button:hover{background:var(--pri);color:#fff}
 nav .sp{flex:1}
-main{flex:1;padding:22px;max-width:900px}
+main{flex:1;padding:22px;max-width:960px;width:100%;margin:0 auto}
 h1{font-size:20px;margin:0 0 16px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
 input,select,textarea,.btn{font:inherit;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
@@ -74,7 +74,7 @@ const DB={
 
 // ---------- Utilidades ----------
 function norm(raw,year){const s=String(raw).trim().toUpperCase().replace(/\s+/g,'');
- if(/^DP\d{9}$/.test(s))return s;
+ if(/^DP\d{7}$/.test(s))return s;
  const m=s.match(/^(?:CT-?)?(\d{1,6})(?:-(\d{4}))?$/);return m?`CT-${m[1]}-${m[2]||year}`:null}
 const yearOpts=()=>{let o='';for(let y=YEAR-3;y<=YEAR+1;y++)o+=`<option ${y==YEAR?'selected':''}>${y}</option>`;return o};
 const est=e=>e==='Pendiente'?'Pendiente':e;
@@ -94,9 +94,9 @@ async function boot(){try{const c=await DB.cfgGet();if(c)S.cfg={...DEF,...c}}cat
  $('#root').innerHTML=(demo?'<div class="demo">MODO DEMO: los datos se guardan solo en este navegador</div>':'')+
  `<div id="app"><nav><h2>📦 Inventario</h2>
  ${[['home','🏠 Inicio'],['nueva','➕ Nueva bolsa'],['consulta','🔎 Consulta'],['inv','🗄️ Inventario'],['aj','⚙️ Ajustes']].map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('')}
- <div class="sp"></div>${demo?'':'<button id="out">Salir</button>'}</nav><main id="main"></main></div>`;
+ <div class="sp"></div>${demo?'':'<button id="salir">Salir</button>'}</nav><main id="main"></main></div>`;
  document.querySelectorAll('nav button[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
- if(!demo)$('#out').onclick=async()=>{await sb.auth.signOut();loginView()};go('home')}
+ if(!demo)$('#salir').onclick=async()=>{await sb.auth.signOut();loginView()};go('home')}
 function go(v,arg){S.view=v;S.arg=arg;
  document.querySelectorAll('nav button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='elab'?'consulta':v)));
  $('#main').innerHTML='<p>Cargando…</p>';
