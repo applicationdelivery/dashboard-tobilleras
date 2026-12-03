@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inventario de Criterios</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--tx:#1d2733;--mut:#6b7785;--pri:#1f5fbf;--ok:#2e9d5b;--warn:#e0a020;--bad:#d64545;--bd:#dde3ea}
+@media(prefers-color-scheme:dark){:root{--bg:#161b22;--card:#1f262f;--tx:#e6ebf1;--mut:#93a0ae;--pri:#5b9bff;--bd:#323b47}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--tx)}
+#app{display:flex;min-height:100vh}
+nav{width:200px;background:var(--card);border-right:1px solid var(--bd);padding:16px 10px;display:flex;flex-direction:column;gap:6px}
+nav h2{font-size:16px;margin:0 6px 10px}
+nav button{text-align:left;background:none;border:0;color:var(--tx);padding:10px;border-radius:8px;font-size:15px;cursor:pointer}
+nav button.on,nav button:hover{background:var(--pri);color:#fff}
+nav .sp{flex:1}
+main{flex:1;padding:22px;max-width:900px}
+h1{font-size:20px;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
+input,select,textarea,.btn{font:inherit;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+textarea{width:100%;min-height:160px;font-family:monospace}
+.btn{background:var(--pri);color:#fff;border:0;cursor:pointer}.btn.sec{background:var(--bd);color:var(--tx)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid var(--bd);text-align:left}
+tr.cl{cursor:pointer}tr.cl:hover{background:var(--bg)}
+.donut{width:90px;height:90px;border-radius:50%;position:relative;flex:none}
+.donut::after{content:"";position:absolute;inset:18px;background:var(--card);border-radius:50%}
+.kpi{display:flex;gap:18px;align-items:center}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.msg{padding:10px;border-radius:8px;margin:8px 0;font-size:14px;white-space:pre-wrap}
+.msg.ok{background:#2e9d5b22}.msg.err{background:#d6454522}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.est{text-align:center;padding:14px;border:1px solid var(--bd);border-radius:10px;background:var(--card)}.est b{font-size:24px;display:block}
+.f{line-height:1.9}.hr{border-top:1px solid var(--bd);margin:10px 0}
+#login{max-width:320px;margin:12vh auto;padding:0 16px}#login input{width:100%;margin-bottom:10px}
+.demo{background:var(--warn);color:#000;text-align:center;padding:4px;font-size:13px}
+@media(max-width:700px){#app{flex-direction:column}nav{width:100%;flex-direction:row;flex-wrap:wrap;border:0}nav h2,nav .sp{display:none}}
+</style></head><body>
+<div id="root"></div>
+<script>
+// ====== CONFIGURACIÓN: pega aquí los datos de tu proyecto Supabase (Settings > API) ======
+const CFG={URL:'https://gxquzewpgakbifovrumu.supabase.co',KEY:'sb_publishable_VnxWOqz_74Xz3NIrRcgSMg_HcIq0xIP'};   // vacío = modo demo (datos locales en este navegador)
+// ========================================================================================
+const demo=!CFG.URL, sb=demo?null:supabase.createClient(CFG.URL,CFG.KEY);
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>new Date().toLocaleDateString('sv'), YEAR=new Date().getFullYear();
+const fd=d=>d?d.split('-').reverse().join('/'):'—';
+const DEF={operadores:['Nick','Allan','Josue'],destino:'CTE202601'};
+const S={cfg:{...DEF},view:'home',arg:null};
+const ESTANTES=[1,2,3,4,5,6,7].map(n=>'Estante 0'+n);
+const COLS='codigo,estado,ubicacion,fecha_ingresado';
+
+// ---------- Capa de datos ----------
+const L=()=>JSON.parse(localStorage.getItem('inv_demo')||'{"b":[],"c":null}'), W=d=>localStorage.setItem('inv_demo',JSON.stringify(d));
+const DB={
+ async resumen(){
+  if(demo)return L().b.map(b=>({codigo:b.codigo,estado:b.estado,ubicacion:b.ubicacion,fecha_ingresado:b.fecha_ingresado}));
+  let all=[],i=0;for(;;){const{data,error}=await sb.from('bolsas').select(COLS).order('fecha_ingresado').range(i,i+999);
+   if(error)throw error;all=all.concat(data);if(data.length<1000)break;i+=1000}return all},
+ async get(c){if(demo)return L().b.find(b=>b.codigo===c)||null;
+  const{data,error}=await sb.from('bolsas').select('*').eq('codigo',c).maybeSingle();if(error)throw error;return data},
+ async existentes(cs){if(demo){const s=new Set(L().b.map(b=>b.codigo));return cs.filter(c=>s.has(c))}
+  const{data,error}=await sb.from('bolsas').select('codigo').in('codigo',cs);if(error)throw error;return data.map(d=>d.codigo)},
+ async insertar(rows){if(demo){const d=L();d.b.push(...rows);return W(d)}
+  const{error}=await sb.from('bolsas').insert(rows);if(error)throw error},
+ async actualizar(c,p){if(demo){const d=L();Object.assign(d.b.find(b=>b.codigo===c),p);return W(d)}
+  const{error}=await sb.from('bolsas').update(p).eq('codigo',c);if(error)throw error},
+ async cfgGet(){if(demo)return L().c;const{data}=await sb.from('ajustes').select('valor').eq('clave','config').maybeSingle();return data?.valor||null},
+ async cfgSet(v){if(demo){const d=L();d.c=v;return W(d)}
+  const{error}=await sb.from('ajustes').upsert({clave:'config',valor:v});if(error)throw error}
+};
+
+// ---------- Utilidades ----------
+function norm(raw,year){const s=String(raw).trim().toUpperCase().replace(/\s+/g,'');
+ if(/^DP\d{9}$/.test(s))return s;
+ const m=s.match(/^(?:CT-?)?(\d{1,6})(?:-(\d{4}))?$/);return m?`CT-${m[1]}-${m[2]||year}`:null}
+const yearOpts=()=>{let o='';for(let y=YEAR-3;y<=YEAR+1;y++)o+=`<option ${y==YEAR?'selected':''}>${y}</option>`;return o};
+const est=e=>e==='Pendiente'?'Pendiente':e;
+
+// ---------- Login ----------
+async function start(){
+ if(demo){boot();return}
+ const{data}=await sb.auth.getSession();data.session?boot():loginView()}
+function loginView(){$('#root').innerHTML=`<div id="login"><div class="card"><h1>📦 Inventario</h1>
+ <input id="u" placeholder="Usuario" autocomplete="username"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
+ <button class="btn" style="width:100%" id="go">Entrar</button><div id="le" class="bad" style="margin-top:8px"></div></div></div>`;
+ const go=async()=>{const u=$('#u').value.trim().toLowerCase();
+  const{error}=await sb.auth.signInWithPassword({email:u+'@inventario.app',password:$('#p').value});
+  error?$('#le').textContent='Usuario o contraseña incorrectos':boot()};
+ $('#go').onclick=go;$('#p').onkeydown=e=>e.key==='Enter'&&go()}
+async function boot(){try{const c=await DB.cfgGet();if(c)S.cfg={...DEF,...c}}catch(e){}
+ $('#root').innerHTML=(demo?'<div class="demo">MODO DEMO: los datos se guardan solo en este navegador</div>':'')+
+ `<div id="app"><nav><h2>📦 Inventario</h2>
+ ${[['home','🏠 Inicio'],['nueva','➕ Nueva bolsa'],['consulta','🔎 Consulta'],['inv','🗄️ Inventario'],['aj','⚙️ Ajustes']].map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('')}
+ <div class="sp"></div>${demo?'':'<button id="out">Salir</button>'}</nav><main id="main"></main></div>`;
+ document.querySelectorAll('nav button[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+ if(!demo)$('#out').onclick=async()=>{await sb.auth.signOut();loginView()};go('home')}
+function go(v,arg){S.view=v;S.arg=arg;
+ document.querySelectorAll('nav button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='elab'?'consulta':v)));
+ $('#main').innerHTML='<p>Cargando…</p>';
+ ({home,nueva,consulta,elab,inv,aj})[v]().catch(e=>$('#main').innerHTML=`<div class="msg err">Error: ${esc(e.message||e)}</div>`)}
+
+// ---------- Inicio ----------
+async function home(){const r=await DB.resumen(),pend=r.filter(b=>b.estado==='Pendiente').sort((a,b)=>a.fecha_ingresado.localeCompare(b.fecha_ingresado));
+ const el=r.length-pend.length,pc=r.length?Math.round(el/r.length*100):0;
+ $('#main').innerHTML=`<h1>Inicio</h1><div class="card kpi"><div class="donut" style="background:conic-gradient(var(--ok) 0 ${pc}%,var(--warn) 0)"></div>
+ <div><div><span class="dot" style="background:var(--warn)"></span>Pendientes: <b>${pend.length}</b></div>
+ <div><span class="dot" style="background:var(--ok)"></span>Elaboradas: <b>${el}</b></div><div style="color:var(--mut)">Total: ${r.length}</div></div></div>
+ <div class="card"><b>Pendientes (más antiguas primero)</b><table><tr><th>Código</th><th>Ingreso</th><th>Días</th><th>Ubicación</th></tr>
+ ${pend.slice(0,200).map(b=>`<tr class="cl" data-c="${esc(b.codigo)}"><td>${esc(b.codigo)}</td><td>${fd(b.fecha_ingresado)}</td><td>${Math.floor((Date.now()-new Date(b.fecha_ingresado+'T00:00'))/864e5)}</td><td>${esc(b.ubicacion)}</td></tr>`).join('')||'<tr><td colspan=4>Sin pendientes 🎉</td></tr>'}</table>
+ ${pend.length>200?`<small>Mostrando 200 de ${pend.length}</small>`:''}</div>`;
+ document.querySelectorAll('tr.cl').forEach(t=>t.onclick=()=>go('consulta',t.dataset.c))}
+
+// ---------- Nueva bolsa ----------
+async function nueva(){let masivo=false;
+ const draw=()=>{$('#main').innerHTML=`<h1>Nueva bolsa</h1><div class="card">
+ ${masivo?`<label>Una bolsa por línea (DP… o número CT)</label><textarea id="lista" placeholder="DP0178523&#10;2589&#10;CT-2570-2026"></textarea>`:
+ `<label>Número de bolsa</label><input id="cod" placeholder="DP0178523 o 2357">`}
+ <div class="row" style="margin-top:8px"><div><label>Año (para CT)</label><select id="yr">${yearOpts()}</select></div>
+ <div><label>Ubicación</label><select id="ub">${ESTANTES.map(e=>`<option>${e}</option>`).join('')}</select></div></div>
+ <div class="row"><button class="btn" id="sv">Guardar</button><button class="btn sec" id="mm">${masivo?'Ingreso individual':'Ingreso masivo'}</button></div><div id="res"></div></div>`;
+ $('#mm').onclick=()=>{masivo=!masivo;draw()};$('#sv').onclick=guardar;
+ if(!masivo)$('#cod').onkeydown=e=>e.key==='Enter'&&guardar()};
+ const guardar=async()=>{const yr=$('#yr').value,ub=$('#ub').value,raw=masivo?$('#lista').value.split(/\n/):[$('#cod').value];
+  const val=[],err=[],dup=[],seen=new Set();
+  raw.filter(x=>x.trim()).forEach(x=>{const c=norm(x,yr);if(!c)err.push(x.trim());else if(seen.has(c))dup.push(c);else{seen.add(c);val.push(c)}});
+  let ex=[];if(val.length)ex=await DB.existentes(val);
+  const nuevas=val.filter(c=>!ex.includes(c));
+  if(nuevas.length)await DB.insertar(nuevas.map(c=>({codigo:c,estado:'Pendiente',ubicacion:ub,fecha_ingresado:today()})));
+  let h='';if(nuevas.length)h+=`<div class="msg ok">✅ Agregadas (${nuevas.length}):\n${nuevas.join('\n')}</div>`;
+  if(ex.length)h+=`<div class="msg err">Ya existían (${ex.length}):\n${ex.join('\n')}</div>`;
+  if(dup.length)h+=`<div class="msg err">Repetidas en la lista (descartadas):\n${dup.join('\n')}</div>`;
+  if(err.length)h+=`<div class="msg err">Formato inválido:\n${err.map(esc).join('\n')}</div>`;
+  if(!h)h='<div class="msg err">No hay nada que guardar</div>';
+  $('#res').innerHTML=h;if(nuevas.length){if(masivo)$('#lista').value='';else{$('#cod').value='';$('#cod').focus()}}};
+ draw()}
+
+// ---------- Consulta ----------
+function tarjeta(b){const r=v=>v==='Exitosa'?`<span class="good">${v}</span>`:v==='Fallida'?`<span class="bad">${v}</span>`:esc(v||'—'),
+ head=`<div class="f"><b>📦 DATOS DE LA BOLSA</b><br>🆔 Código: ${esc(b.codigo)}<br>📅 Fecha ingreso: ${fd(b.fecha_ingresado)}<br>📌 Estado: ${b.estado==='Pendiente'?'Pendiente':'Elaborado por '+esc(b.elaborado_por)}</div>`;
+ if(b.estado==='Pendiente')return`<div class="card">${head}<div class="hr"></div><div class="f"><b>⏳ ESTADO PENDIENTE</b><br>📍 Ubicación: ${esc(b.ubicacion)}</div>
+ <div class="row" style="margin-top:10px"><button class="btn" id="elb">Cambiar a elaborado</button></div></div>`;
+ return`<div class="card">${head}<div class="hr"></div><div class="f"><b>🛠️ DETALLE DE ELABORACIÓN</b><br>📅 Fecha elaborado: ${fd(b.fecha_elaborado)}<br>⚠️ Manipulación: ${esc(b.manipulacion)}<br>🔌 Pines dañados: ${esc(b.pines)}<br>📍 Ubicación: ${esc(b.ubicacion)}</div></div>
+ <div class="card f"><b>Resultado de las pruebas</b><br>📡 SmartTag: ${r(b.smarttag)}<br>🔋 Batería: ${r(b.bateria)}<br>🔌 Cargador: ${r(b.cargador)}<br>📶 Beacon: ${r(b.beacon)}<br>🔗 Correa: ${r(b.correa)}<br>🩹 Placas: ${r(b.placas)}</div>`}
+async function consulta(){
+ $('#main').innerHTML=`<h1>Consulta</h1><div class="card"><div class="row"><input id="q" placeholder="DP0178523 o 2357" style="flex:1;min-width:160px"><select id="yr">${yearOpts()}</select><button class="btn" id="bs">Buscar</button></div></div><div id="out"></div>`;
+ const buscar=async(c)=>{const code=c||norm($('#q').value,$('#yr').value);
+  if(!code)return $('#out').innerHTML='<div class="msg err">Formato inválido</div>';
+  const b=await DB.get(code);if(!b)return $('#out').innerHTML=`<div class="msg err">No se encontró ${esc(code)}</div>`;
+  $('#out').innerHTML=tarjeta(b);const eb=$('#elb');if(eb)eb.onclick=()=>go('elab',b.codigo)};
+ $('#bs').onclick=()=>buscar();$('#q').onkeydown=e=>e.key==='Enter'&&buscar();
+ if(S.arg){$('#q').value=S.arg;buscar(S.arg)}else $('#q').focus()}
+
+// ---------- Elaborar ----------
+async function elab(){const code=S.arg,sel=(id,l,o)=>`<div><label>${l}</label><select id="${id}"><option value="">—</option>${o.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div>`;
+ const T=['Exitosa','Fallida'],YN=['Sí','No'];
+ $('#main').innerHTML=`<h1>Elaborar ${esc(code)}</h1><div class="card"><div class="row">
+ ${sel('smarttag','Smart Tag',T)}${sel('bateria','Batería',T)}${sel('cargador','Cargador',T)}${sel('beacon','Beacon',T)}${sel('correa','Correa',T)}${sel('placas','Placas',T)}</div>
+ <div class="row">${sel('pines','Pines dañados',YN)}${sel('manipulacion','Evidencia manipulación',YN)}${sel('elaborado_por','Elaborado por',S.cfg.operadores)}</div>
+ <p style="color:var(--mut)">Ubicación destino: <b>${esc(S.cfg.destino)}</b></p>
+ <div class="row"><button class="btn" id="sv">Guardar</button><button class="btn sec" id="cx">Cancelar</button></div><div id="res"></div></div>`;
+ $('#cx').onclick=()=>go('consulta',code);
+ $('#sv').onclick=async()=>{const k=['smarttag','bateria','cargador','beacon','correa','placas','pines','manipulacion','elaborado_por'],p={};
+  for(const f of k){p[f]=$('#'+f).value;if(!p[f])return $('#res').innerHTML='<div class="msg err">Completa todos los campos</div>'}
+  p.estado='Elaborado';p.fecha_elaborado=today();p.ubicacion=S.cfg.destino;
+  await DB.actualizar(code,p);go('consulta',code)}}
+
+// ---------- Inventario ----------
+async function inv(){const r=(await DB.resumen()).filter(b=>b.estado==='Pendiente'),cnt={};
+ const all=await DB.resumen();all.forEach(b=>cnt[b.ubicacion]=(cnt[b.ubicacion]||0)+1);
+ const otros=Object.keys(cnt).filter(k=>!ESTANTES.includes(k)).sort();
+ const box=k=>`<div class="est cl" data-u="${esc(k)}">${esc(k)}<b>${cnt[k]||0}</b></div>`;
+ $('#main').innerHTML=`<h1>Inventario</h1><h3>Estantes (pendientes)</h3><div class="grid">${ESTANTES.map(box).join('')}</div>
+ <h3>Cajas de elaborados</h3><div class="grid">${otros.map(box).join('')||'<p>Sin cajas aún</p>'}</div><div id="det"></div>`;
+ document.querySelectorAll('.est').forEach(e=>e.onclick=()=>{const l=all.filter(b=>b.ubicacion===e.dataset.u);
+  $('#det').innerHTML=`<div class="card"><b>${esc(e.dataset.u)}</b> (${l.length})<br><br>${l.map(b=>`<span class="cl" data-c="${esc(b.codigo)}">${esc(b.codigo)}</span>`).join(' · ')}</div>`;
+  document.querySelectorAll('#det .cl').forEach(s=>{s.style.cursor='pointer';s.onclick=()=>go('consulta',s.dataset.c)})})}
+
+// ---------- Ajustes ----------
+async function aj(){$('#main').innerHTML=`<h1>Ajustes</h1><div class="card">
+ <label>Operadores (Elaborado por), uno por línea</label><textarea id="op" style="min-height:90px">${esc(S.cfg.operadores.join('\n'))}</textarea>
+ <label>Ubicación destino de elaborados (caja actual)</label><input id="ds" value="${esc(S.cfg.destino)}">
+ <p style="color:var(--mut);font-size:13px">Cuando se llene la caja, cambia este nombre. Solo afecta a las bolsas que se elaboren desde ahora.</p>
+ <button class="btn" id="sv">Guardar</button><div id="res"></div></div>`;
+ $('#sv').onclick=async()=>{const op=$('#op').value.split('\n').map(x=>x.trim()).filter(Boolean),ds=$('#ds').value.trim().toUpperCase();
+  if(!op.length||!ds)return $('#res').innerHTML='<div class="msg err">Completa ambos campos</div>';
+  S.cfg={operadores:op,destino:ds};await DB.cfgSet(S.cfg);$('#res').innerHTML='<div class="msg ok">Guardado</div>'}}
+
+start();
+</script></body></html>
