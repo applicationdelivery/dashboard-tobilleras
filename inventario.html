@@ -32,7 +32,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:var(--bg)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
 .est{text-align:center;padding:14px;border:1px solid var(--bd);border-radius:10px;background:var(--card)}.est b{font-size:24px;display:block}
 .f{line-height:1.9}.hr{border-top:1px solid var(--bd);margin:10px 0}
-#login{max-width:320px;margin:12vh auto;padding:0 16px}#login input{width:100%;margin-bottom:10px}
+#login{max-width:320px;margin:12vh auto;padding:0 16px}#login input{width:100%;margin-bottom:10px;background:#fff!important;color:#000!important;-webkit-text-fill-color:#000!important}
 .demo{background:var(--warn);color:#000;text-align:center;padding:4px;font-size:13px}
 @media(max-width:700px){#app{flex-direction:column}nav{width:100%;flex-direction:row;flex-wrap:wrap;border:0}nav h2,nav .sp{display:none}}
 </style></head><body>
@@ -86,7 +86,7 @@ function loginView(){$('#root').innerHTML=`<div id="login"><div class="card"><h1
  <button class="btn" style="width:100%" id="go">Entrar</button><div id="le" class="bad" style="margin-top:8px"></div></div></div>`;
  const go=async()=>{const u=$('#u').value.trim().toLowerCase();
   const{error}=await sb.auth.signInWithPassword({email:u+'@inventario.app',password:$('#p').value});
-  error?$('#le').textContent='Usuario o contraseña incorrectos':boot()};
+  error?$('#le').textContent='Usuario o contraseña incorrectos'+error.message:boot()};
  $('#go').onclick=go;$('#p').onkeydown=e=>e.key==='Enter'&&go()}
 async function boot(){try{const c=await DB.cfgGet();if(c)S.cfg={...DEF,...c}}catch(e){}
  $('#root').innerHTML=(demo?'<div class="demo">MODO DEMO: los datos se guardan solo en este navegador</div>':'')+
