@@ -36,6 +36,9 @@ tr.cl{cursor:pointer}tr.cl:hover{background:var(--bg)}
 .demo{background:var(--warn);color:#000;text-align:center;padding:4px;font-size:13px}
 input,textarea,select{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;caret-color:#111;opacity:1!important;pointer-events:auto!important;user-select:text!important}
 input::placeholder,textarea::placeholder{color:#8a94a0!important;-webkit-text-fill-color:#8a94a0!important;opacity:1!important}
+.btn.sec.bad{color:var(--bad)}.est{cursor:pointer}.est.on{outline:2px solid var(--pri)}
+.lista{max-height:320px;overflow-y:auto;border:1px solid var(--bd);border-radius:8px}
+.it{display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--bd)}.it small{margin-left:auto;color:var(--mut)}.it .cl{cursor:pointer;color:var(--pri)}
 @media(max-width:700px){#app{flex-direction:column}nav{width:100%;flex-direction:row;flex-wrap:wrap;border:0}nav h2,nav .sp{display:none}}
 </style></head><body>
 <div id="root"></div>
@@ -67,6 +70,13 @@ const DB={
   const{error}=await sb.from('bolsas').insert(rows);if(error)throw error},
  async actualizar(c,p){if(demo){const d=L();Object.assign(d.b.find(b=>b.codigo===c),p);return W(d)}
   const{error}=await sb.from('bolsas').update(p).eq('codigo',c);if(error)throw error},
+ async borrar(c){if(demo){const d=L();d.b=d.b.filter(b=>b.codigo!==c);return W(d)}
+  const{error}=await sb.from('bolsas').delete().eq('codigo',c);if(error)throw error},
+ async mover(cs,u){if(demo){const d=L();d.b.forEach(b=>{if(cs.includes(b.codigo))b.ubicacion=u});return W(d)}
+  const{error}=await sb.from('bolsas').update({ubicacion:u}).in('codigo',cs);if(error)throw error},
+ async exportar(desde){if(demo)return L().b.filter(b=>!desde||b.fecha_ingresado>=desde);
+  let all=[],i=0;for(;;){let q=sb.from('bolsas').select('*').order('fecha_ingresado').order('codigo').range(i,i+999);if(desde)q=q.gte('fecha_ingresado',desde);
+   const{data,error}=await q;if(error)throw error;all=all.concat(data);if(data.length<1000)break;i+=1000}return all},
  async cfgGet(){if(demo)return L().c;const{data}=await sb.from('ajustes').select('valor').eq('clave','config').maybeSingle();return data?.valor||null},
  async cfgSet(v){if(demo){const d=L();d.c=v;return W(d)}
   const{error}=await sb.from('ajustes').upsert({clave:'config',valor:v});if(error)throw error}
@@ -77,6 +87,7 @@ function norm(raw,year){const s=String(raw).trim().toUpperCase().replace(/\s+/g,
  if(/^DP\d{7}$/.test(s))return s;
  const m=s.match(/^(?:CT-?)?(\d{1,6})(?:-(\d{4}))?$/);return m?`CT-${m[1]}-${m[2]||year}`:null}
 const yearOpts=()=>{let o='';for(let y=YEAR-3;y<=YEAR+1;y++)o+=`<option ${y==YEAR?'selected':''}>${y}</option>`;return o};
+const ACC='<button class="btn sec" id="edb">✏️ Editar</button><button class="btn sec bad" id="dlb">🗑️ Eliminar</button>';
 const est=e=>e==='Pendiente'?'Pendiente':e;
 
 // ---------- Login ----------
@@ -93,14 +104,14 @@ function loginView(){$('#root').innerHTML=`<div id="login"><div class="card"><h1
 async function boot(){try{const c=await DB.cfgGet();if(c)S.cfg={...DEF,...c}}catch(e){}
  $('#root').innerHTML=(demo?'<div class="demo">MODO DEMO: los datos se guardan solo en este navegador</div>':'')+
  `<div id="app"><nav><h2>📦 Inventario</h2>
- ${[['home','🏠 Inicio'],['nueva','➕ Nueva bolsa'],['consulta','🔎 Consulta'],['inv','🗄️ Inventario'],['aj','⚙️ Ajustes']].map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('')}
+ ${[['home','🏠 Inicio'],['nueva','➕ Nueva bolsa'],['consulta','🔎 Consulta'],['inv','🗄️ Inventario'],['exp','⬇️ Exportar'],['aj','⚙️ Ajustes']].map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('')}
  <div class="sp"></div>${demo?'':'<button id="salir">Salir</button>'}</nav><main id="main"></main></div>`;
  document.querySelectorAll('nav button[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
  if(!demo)$('#salir').onclick=async()=>{await sb.auth.signOut();loginView()};go('home')}
 function go(v,arg){S.view=v;S.arg=arg;
- document.querySelectorAll('nav button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='elab'?'consulta':v)));
+ document.querySelectorAll('nav button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='elab'||v==='edit'?'consulta':v)));
  $('#main').innerHTML='<p>Cargando…</p>';
- ({home,nueva,consulta,elab,inv,aj})[v]().catch(e=>$('#main').innerHTML=`<div class="msg err">Error: ${esc(e.message||e)}</div>`)}
+ ({home,nueva,consulta,elab,edit,inv,exp,aj})[v]().catch(e=>$('#main').innerHTML=`<div class="msg err">Error: ${esc(e.message||e)}</div>`)}
 
 // ---------- Inicio ----------
 async function home(){const r=await DB.resumen(),pend=r.filter(b=>b.estado==='Pendiente').sort((a,b)=>a.fecha_ingresado.localeCompare(b.fecha_ingresado));
@@ -141,15 +152,17 @@ async function nueva(){let masivo=false;
 function tarjeta(b){const r=v=>v==='Exitosa'?`<span class="good">${v}</span>`:v==='Fallida'?`<span class="bad">${v}</span>`:esc(v||'—'),
  head=`<div class="f"><b>📦 DATOS DE LA BOLSA</b><br>🆔 Código: ${esc(b.codigo)}<br>📅 Fecha ingreso: ${fd(b.fecha_ingresado)}<br>📌 Estado: ${b.estado==='Pendiente'?'Pendiente':'Elaborado por '+esc(b.elaborado_por)}</div>`;
  if(b.estado==='Pendiente')return`<div class="card">${head}<div class="hr"></div><div class="f"><b>⏳ ESTADO PENDIENTE</b><br>📍 Ubicación: ${esc(b.ubicacion)}</div>
- <div class="row" style="margin-top:10px"><button class="btn" id="elb">Cambiar a elaborado</button></div></div>`;
+ <div class="row" style="margin-top:10px"><button class="btn" id="elb">Cambiar a elaborado</button>${ACC}</div></div>`;
  return`<div class="card">${head}<div class="hr"></div><div class="f"><b>🛠️ DETALLE DE ELABORACIÓN</b><br>📅 Fecha elaborado: ${fd(b.fecha_elaborado)}<br>⚠️ Manipulación: ${esc(b.manipulacion)}<br>🔌 Pines dañados: ${esc(b.pines)}<br>📍 Ubicación: ${esc(b.ubicacion)}</div></div>
- <div class="card f"><b>Resultado de las pruebas</b><br>📡 SmartTag: ${r(b.smarttag)}<br>🔋 Batería: ${r(b.bateria)}<br>🔌 Cargador: ${r(b.cargador)}<br>📶 Beacon: ${r(b.beacon)}<br>🔗 Correa: ${r(b.correa)}<br>🩹 Placas: ${r(b.placas)}</div>`}
+ <div class="card f"><b>Resultado de las pruebas</b><br>📡 SmartTag: ${r(b.smarttag)}<br>🔋 Batería: ${r(b.bateria)}<br>🔌 Cargador: ${r(b.cargador)}<br>📶 Beacon: ${r(b.beacon)}<br>🔗 Correa: ${r(b.correa)}<br>🩹 Placas: ${r(b.placas)}</div><div class="row">${ACC}</div>`}
 async function consulta(){
  $('#main').innerHTML=`<h1>Consulta</h1><div class="card"><div class="row"><input id="q" placeholder="DP0178523 o 2357" style="flex:1;min-width:160px"><select id="yr">${yearOpts()}</select><button class="btn" id="bs">Buscar</button></div></div><div id="out"></div>`;
  const buscar=async(c)=>{const code=c||norm($('#q').value,$('#yr').value);
   if(!code)return $('#out').innerHTML='<div class="msg err">Formato inválido</div>';
   const b=await DB.get(code);if(!b)return $('#out').innerHTML=`<div class="msg err">No se encontró ${esc(code)}</div>`;
-  $('#out').innerHTML=tarjeta(b);const eb=$('#elb');if(eb)eb.onclick=()=>go('elab',b.codigo)};
+  $('#out').innerHTML=tarjeta(b);const eb=$('#elb');if(eb)eb.onclick=()=>go('elab',b.codigo);
+  $('#edb').onclick=()=>go('edit',b.codigo);
+  $('#dlb').onclick=safe(async()=>{if(!confirm('¿Eliminar '+b.codigo+' por completo? No se puede deshacer.'))return;await DB.borrar(b.codigo);$('#out').innerHTML='<div class="msg ok">Bolsa '+esc(b.codigo)+' eliminada</div>'})};
  $('#bs').onclick=()=>buscar();$('#q').onkeydown=e=>{if(e.key==='Enter')buscar()};
  if(S.arg){$('#q').value=S.arg;buscar(S.arg)}else $('#q').focus()}
 
@@ -167,16 +180,59 @@ async function elab(){const code=S.arg,sel=(id,l,o)=>`<div><label>${l}</label><s
   p.estado='Elaborado';p.fecha_elaborado=today();p.ubicacion=S.cfg.destino;
   await DB.actualizar(code,p);go('consulta',code)})}
 
+// ---------- Editar ----------
+async function edit(){const code=S.arg,b=await DB.get(code);if(!b)throw new Error('No existe '+code);
+ const T=['Exitosa','Fallida'],YN=['Sí','No'],el=b.estado!=='Pendiente',ops=[...new Set([...S.cfg.operadores,...(b.elaborado_por?[b.elaborado_por]:[])])];
+ const sel=(id,l,o)=>`<div><label>${l}</label><select id="${id}"><option value="">—</option>${o.map(x=>`<option ${b[id]===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`;
+ const F=['smarttag','bateria','cargador','beacon','correa','placas','pines','manipulacion','elaborado_por'];
+ $('#main').innerHTML=`<h1>Editar bolsa</h1><div class="card"><label>Código de bolsa</label><input id="cod" value="${esc(b.codigo)}" style="width:100%;max-width:300px">
+ <p style="color:var(--mut);font-size:13px;margin:4px 0">Escribe el código completo (DP0178523 o CT-2357-2026). Si solo pones el número se usará ${YEAR}.</p>
+ ${el?`<div class="row">${sel('smarttag','Smart Tag',T)}${sel('bateria','Batería',T)}${sel('cargador','Cargador',T)}${sel('beacon','Beacon',T)}${sel('correa','Correa',T)}${sel('placas','Placas',T)}</div>
+ <div class="row">${sel('pines','Pines dañados',YN)}${sel('manipulacion','Evidencia manipulación',YN)}${sel('elaborado_por','Elaborado por',ops)}</div>`:''}
+ <div class="row"><button class="btn" id="sv">Guardar cambios</button><button class="btn sec" id="cx">Cancelar</button></div><div id="res"></div></div>`;
+ $('#cx').onclick=()=>go('consulta',code);
+ $('#sv').onclick=safe(async()=>{const nc=norm($('#cod').value,YEAR);if(!nc)return $('#res').innerHTML='<div class="msg err">Código con formato inválido</div>';
+  if(nc!==code&&await DB.get(nc))return $('#res').innerHTML='<div class="msg err">Ya existe '+esc(nc)+'</div>';
+  const p={codigo:nc};if(el)F.forEach(f=>p[f]=$('#'+f).value||null);
+  await DB.actualizar(code,p);go('consulta',nc)})}
+
+// ---------- Exportar ----------
+async function exp(){const M=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+ $('#main').innerHTML=`<h1>Exportar</h1><div class="card"><div class="row"><div><label>Descargar desde</label><select id="mes"><option value="">Toda la tabla</option>${M.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></div>
+ <div><label>Año</label><select id="yr" disabled>${yearOpts()}</select></div></div>
+ <p style="color:var(--mut);font-size:13px">Incluye desde el día 1 del mes elegido hasta la bolsa más reciente (según fecha de ingreso). Se descarga como CSV para Excel.</p>
+ <div class="row"><button class="btn" id="dl">Descargar CSV</button></div><div id="res"></div></div>`;
+ $('#mes').onchange=()=>$('#yr').disabled=!$('#mes').value;
+ $('#dl').onclick=safe(async()=>{const m=$('#mes').value,desde=m?`${$('#yr').value}-${String(m).padStart(2,'0')}-01`:'';
+  const rows=await DB.exportar(desde);if(!rows.length)return $('#res').innerHTML='<div class="msg err">No hay bolsas desde esa fecha</div>';
+  const K=['codigo','estado','ubicacion','fecha_ingresado','fecha_elaborado','elaborado_por','smarttag','bateria','cargador','beacon','correa','placas','manipulacion','pines'];
+  const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const csv='\ufeffsep=,\n'+K.join(',')+'\n'+rows.map(r=>K.map(k=>q(r[k])).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download=`inventario_${desde||'completo'}_hasta_${today()}.csv`;document.body.appendChild(a);a.click();a.remove();
+  $('#res').innerHTML=`<div class="msg ok">✅ ${rows.length} bolsas exportadas</div>`})}
+
 // ---------- Inventario ----------
-async function inv(){const r=(await DB.resumen()).filter(b=>b.estado==='Pendiente'),cnt={};
- const all=await DB.resumen();all.forEach(b=>cnt[b.ubicacion]=(cnt[b.ubicacion]||0)+1);
- const otros=Object.keys(cnt).filter(k=>!ESTANTES.includes(k)).sort();
- const box=k=>`<div class="est cl" data-u="${esc(k)}">${esc(k)}<b>${cnt[k]||0}</b></div>`;
- $('#main').innerHTML=`<h1>Inventario</h1><h3>Estantes (pendientes)</h3><div class="grid">${ESTANTES.map(box).join('')}</div>
- <h3>Cajas de elaborados</h3><div class="grid">${otros.map(box).join('')||'<p>Sin cajas aún</p>'}</div><div id="det"></div>`;
- document.querySelectorAll('.est').forEach(e=>e.onclick=()=>{const l=all.filter(b=>b.ubicacion===e.dataset.u);
-  $('#det').innerHTML=`<div class="card"><b>${esc(e.dataset.u)}</b> (${l.length})<br><br>${l.map(b=>`<span class="cl" data-c="${esc(b.codigo)}">${esc(b.codigo)}</span>`).join(' · ')}</div>`;
-  document.querySelectorAll('#det .cl').forEach(s=>{s.style.cursor='pointer';s.onclick=()=>go('consulta',s.dataset.c)})})}
+async function inv(){const all=await DB.resumen(),cnt={};all.forEach(b=>cnt[b.ubicacion]=(cnt[b.ubicacion]||0)+1);
+ const otros=Object.keys(cnt).filter(k=>!ESTANTES.includes(k)).sort(),sel=S.arg;
+ const box=k=>`<div class="est ${k===sel?'on':''}" data-u="${esc(k)}">${esc(k)}<b>${cnt[k]||0}</b></div>`;
+ $('#main').innerHTML=`<h1>Inventario</h1><h3>Estantes</h3><div class="grid">${ESTANTES.map(box).join('')}</div>
+ <h3>Cajas de elaborados</h3><div class="grid">${otros.map(box).join('')||'<p>Sin cajas aún</p>'}</div><div id="det" style="margin-top:14px"></div>`;
+ document.querySelectorAll('.est').forEach(e=>e.onclick=()=>go('inv',e.dataset.u));
+ if(!sel)return;
+ const l=all.filter(b=>b.ubicacion===sel).sort((a,b)=>a.fecha_ingresado.localeCompare(b.fecha_ingresado)),mov=ESTANTES.includes(sel);
+ $('#det').innerHTML=`<div class="card"><b>${esc(sel)}</b> (${l.length})
+ ${mov&&l.length?`<div class="row" style="margin:10px 0"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="all"> Seleccionar todo</label><span id="n" style="color:var(--mut)">0 seleccionadas</span>
+ <select id="dst">${ESTANTES.filter(e=>e!==sel).map(e=>`<option>${e}</option>`).join('')}</select><button class="btn" id="mv">Mover</button></div>`:''}
+ <div class="lista">${l.map(b=>`<div class="it">${mov?`<input type="checkbox" class="ck" value="${esc(b.codigo)}">`:''}<span class="cl" data-c="${esc(b.codigo)}">${esc(b.codigo)}</span><small>${fd(b.fecha_ingresado)}</small></div>`).join('')||'<p style="padding:10px;margin:0">Vacío</p>'}</div><div id="res"></div></div>`;
+ document.querySelectorAll('#det .cl').forEach(s=>s.onclick=()=>go('consulta',s.dataset.c));
+ if(!mov)return;
+ const cks=[...document.querySelectorAll('.ck')],upd=()=>{$('#n').textContent=cks.filter(c=>c.checked).length+' seleccionadas'};
+ cks.forEach(c=>c.onchange=upd);
+ if($('#all'))$('#all').onchange=e=>{cks.forEach(c=>c.checked=e.target.checked);upd()};
+ if($('#mv'))$('#mv').onclick=safe(async()=>{const cs=cks.filter(c=>c.checked).map(c=>c.value);
+  if(!cs.length)return $('#res').innerHTML='<div class="msg err">Marca al menos una bolsa</div>';
+  await DB.mover(cs,$('#dst').value);go('inv',sel)})}
 
 // ---------- Ajustes ----------
 async function aj(){$('#main').innerHTML=`<h1>Ajustes</h1><div class="card">
