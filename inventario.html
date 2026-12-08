@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Inventario de Criterios</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{--bg:#f4f6f9;--card:#fff;--tx:#1d2733;--mut:#6b7785;--pri:#1f5fbf;--ok:#2e9d5b;--warn:#e0a020;--bad:#d64545;--bd:#dde3ea}
 @media(prefers-color-scheme:dark){:root{--bg:#161b22;--card:#1f262f;--tx:#e6ebf1;--mut:#93a0ae;--pri:#5b9bff;--bd:#323b47}}
@@ -223,20 +224,23 @@ async function edit(){const code=S.arg,b=await DB.get(code);if(!b)throw new Erro
   await DB.actualizar(code,p);go('consulta',nc)})}
 
 // ---------- Exportar ----------
-async function exp(){const M=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
- $('#main').innerHTML=`<h1>Exportar</h1><div class="card"><div class="row"><div><label>Descargar desde</label><select id="mes"><option value="">Toda la tabla</option>${M.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></div>
+async function exp(){
+ $('#main').innerHTML=`<h1>Exportar</h1><div class="card"><div class="row"><div><label>Descargar desde</label><select id="mes"><option value="">Toda la tabla</option>${MESES.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></div>
  <div><label>Año</label><select id="yr" disabled>${yearOpts()}</select></div></div>
- <p style="color:var(--mut);font-size:13px">Incluye desde el día 1 del mes elegido hasta la bolsa más reciente (según fecha de ingreso). Se descarga como CSV para Excel.</p>
- <div class="row"><button class="btn" id="dl">Descargar CSV</button></div><div id="res"></div></div>`;
+ <p style="color:var(--mut);font-size:13px">Incluye desde el día 1 del mes elegido hasta la bolsa más reciente (según fecha de ingreso).</p>
+ <div class="row"><button class="btn" id="dx">Descargar Excel (.xlsx)</button><button class="btn sec" id="dc">Descargar CSV</button></div><div id="res"></div></div>`;
  $('#mes').onchange=()=>$('#yr').disabled=!$('#mes').value;
- $('#dl').onclick=safe(async()=>{const m=$('#mes').value,desde=m?`${$('#yr').value}-${String(m).padStart(2,'0')}-01`:'';
+ const bajar=fmt=>safe(async()=>{const m=$('#mes').value,desde=m?`${$('#yr').value}-${String(m).padStart(2,'0')}-01`:'';
   const rows=await DB.exportar(desde);if(!rows.length)return $('#res').innerHTML='<div class="msg err">No hay bolsas desde esa fecha</div>';
-  const K=['codigo','estado','ubicacion','fecha_ingresado','fecha_elaborado','elaborado_por','smarttag','bateria','cargador','beacon','correa','placas','manipulacion','pines'];
-  const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const csv='\ufeffsep=,\n'+K.join(',')+'\n'+rows.map(r=>K.map(k=>q(r[k])).join(',')).join('\n');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  a.download=`inventario_${desde||'completo'}_hasta_${today()}.csv`;document.body.appendChild(a);a.click();a.remove();
-  $('#res').innerHTML=`<div class="msg ok">✅ ${rows.length} bolsas exportadas</div>`})}
+  const K=['codigo','estado','ubicacion','fecha_ingresado','fecha_elaborado','elaborado_por','smarttag','bateria','cargador','beacon','correa','placas','manipulacion','pines'],name=`inventario_${desde||'completo'}_hasta_${today()}`;
+  if(fmt==='xlsx'){if(typeof XLSX==='undefined')throw new Error('No cargó la librería de Excel. Usa la opción CSV.');
+   const ws=XLSX.utils.json_to_sheet(rows.map(r=>Object.fromEntries(K.map(k=>[k,r[k]??'']))),{header:K}),wb=XLSX.utils.book_new();
+   XLSX.utils.book_append_sheet(wb,ws,'Bolsas');XLSX.writeFile(wb,name+'.xlsx')}
+  else{const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+   const csv='\ufeff'+K.join(',')+'\n'+rows.map(r=>K.map(k=>q(r[k])).join(',')).join('\n');
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name+'.csv';document.body.appendChild(a);a.click();a.remove()}
+  $('#res').innerHTML=`<div class="msg ok">✅ ${rows.length} bolsas exportadas</div>`});
+ $('#dx').onclick=bajar('xlsx');$('#dc').onclick=bajar('csv')}
 
 // ---------- Inventario ----------
 async function inv(){const all=await DB.resumen(),cnt={};all.forEach(b=>cnt[b.ubicacion]=(cnt[b.ubicacion]||0)+1);
