@@ -37,6 +37,11 @@ tr.cl{cursor:pointer}tr.cl:hover{background:var(--bg)}
 input,textarea,select{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;caret-color:#111;opacity:1!important;pointer-events:auto!important;user-select:text!important}
 input::placeholder,textarea::placeholder{color:#8a94a0!important;-webkit-text-fill-color:#8a94a0!important;opacity:1!important}
 .btn.sec.bad{color:var(--bad)}.est{cursor:pointer}.est.on{outline:2px solid var(--pri)}
+.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}.top .card{margin:0}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px}.mini{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0;padding:12px}
+.donut.s{width:56px;height:56px}.donut.s::after{inset:12px}
+.bar{display:grid;grid-template-columns:86px 1fr 34px;gap:8px;align-items:center;margin:8px 0}.bar>div{background:var(--bg);border-radius:6px;height:14px}.bar i{display:block;height:100%;border-radius:6px;min-width:2px}.bar b{text-align:right}
+.lista th{position:sticky;top:0;background:var(--card)}
 .lista{max-height:320px;overflow-y:auto;border:1px solid var(--bd);border-radius:8px}
 .it{display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--bd)}.it small{margin-left:auto;color:var(--mut)}.it .cl{cursor:pointer;color:var(--pri)}
 @media(max-width:700px){#app{flex-direction:column}nav{width:100%;flex-direction:row;flex-wrap:wrap;border:0}nav h2,nav .sp{display:none}}
@@ -53,14 +58,14 @@ const fd=d=>d?d.split('-').reverse().join('/'):'—';
 const DEF={operadores:['Nick','Allan','Josue'],destino:'CTE202601'};
 const S={cfg:{...DEF},view:'home',arg:null};
 const ESTANTES=[1,2,3,4,5,6,7].map(n=>'Estante 0'+n);
-const COLS='codigo,estado,ubicacion,fecha_ingresado';
+const COLS='codigo,estado,ubicacion,fecha_ingresado,fecha_elaborado,smarttag,bateria,cargador,beacon,correa,placas';
 
 // ---------- Capa de datos ----------
 const L=()=>JSON.parse(localStorage.getItem('inv_demo')||'{"b":[],"c":null}'), W=d=>localStorage.setItem('inv_demo',JSON.stringify(d));
 const DB={
  async resumen(){
-  if(demo)return L().b.map(b=>({codigo:b.codigo,estado:b.estado,ubicacion:b.ubicacion,fecha_ingresado:b.fecha_ingresado}));
-  let all=[],i=0;for(;;){const{data,error}=await sb.from('bolsas').select(COLS).order('fecha_ingresado').range(i,i+999);
+  if(demo)return L().b;
+  let all=[],i=0;for(;;){const{data,error}=await sb.from('bolsas').select(COLS).order('fecha_ingresado').order('codigo').range(i,i+999);
    if(error)throw error;all=all.concat(data);if(data.length<1000)break;i+=1000}return all},
  async get(c){if(demo)return L().b.find(b=>b.codigo===c)||null;
   const{data,error}=await sb.from('bolsas').select('*').eq('codigo',c).maybeSingle();if(error)throw error;return data},
@@ -93,20 +98,30 @@ const est=e=>e==='Pendiente'?'Pendiente':e;
 // ---------- Login ----------
 async function start(){
  if(demo){boot();return}
- const{data}=await sb.auth.getSession();data.session?boot():loginView()}
+ const{data}=await sb.auth.getSession();data.session?entrar():loginView()}
 function loginView(){$('#root').innerHTML=`<div id="login"><div class="card"><h1>📦 Inventario</h1>
  <input id="u" placeholder="Usuario" autocomplete="username"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
  <button class="btn" style="width:100%" id="go">Entrar</button><div id="le" class="bad" style="margin-top:8px"></div></div></div>`;
  const go=async()=>{const u=$('#u').value.trim().toLowerCase();
   const{error}=await sb.auth.signInWithPassword({email:u+'@inventario.app',password:$('#p').value});
-  error?$('#le').textContent='Error: '+error.message:boot()};
+  error?$('#le').textContent='Error: '+(/invalid login/i.test(error.message)?'usuario o contraseña incorrectos':error.message):entrar()};
  $('#go').onclick=go;$('#p').onkeydown=e=>{if(e.key==='Enter')go()}}
+async function entrar(){const{data:{user}}=await sb.auth.getUser();user?.user_metadata?.pwd_ok?boot():pwdView(true)}
+function pwdView(first){$('#root').innerHTML=`<div id="login"><div class="card"><h1>🔑 ${first?'Crea tu contraseña':'Cambiar contraseña'}</h1>
+ ${first?'<p style="color:var(--mut);font-size:13px">Es tu primer ingreso: elige una contraseña personal (mínimo 8 caracteres).</p>':''}
+ <input id="p1" type="password" placeholder="Nueva contraseña" autocomplete="new-password"><input id="p2" type="password" placeholder="Repite la contraseña" autocomplete="new-password">
+ <button class="btn" style="width:100%" id="ok">Guardar</button>${first?'':'<button class="btn sec" style="width:100%;margin-top:8px" id="cx">Cancelar</button>'}<div id="le" class="bad" style="margin-top:8px"></div></div></div>`;
+ if(!first)$('#cx').onclick=boot;
+ $('#ok').onclick=async()=>{const a=$('#p1').value;if(a.length<8)return $('#le').textContent='Mínimo 8 caracteres';if(a!==$('#p2').value)return $('#le').textContent='Las contraseñas no coinciden';
+  const{error}=await sb.auth.updateUser({password:a,data:{pwd_ok:true}});
+  if(error)return $('#le').textContent=/different/i.test(error.message)?'La contraseña nueva debe ser distinta a la anterior':'Error: '+error.message;boot()}}
 async function boot(){try{const c=await DB.cfgGet();if(c)S.cfg={...DEF,...c}}catch(e){}
  $('#root').innerHTML=(demo?'<div class="demo">MODO DEMO: los datos se guardan solo en este navegador</div>':'')+
  `<div id="app"><nav><h2>📦 Inventario</h2>
  ${[['home','🏠 Inicio'],['nueva','➕ Nueva bolsa'],['consulta','🔎 Consulta'],['inv','🗄️ Inventario'],['exp','⬇️ Exportar'],['aj','⚙️ Ajustes']].map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('')}
- <div class="sp"></div>${demo?'':'<button id="salir">Salir</button>'}</nav><main id="main"></main></div>`;
+ <div class="sp"></div>${demo?'':'<button id="pw">🔑 Contraseña</button><button id="salir">Salir</button>'}</nav><main id="main"></main></div>`;
  document.querySelectorAll('nav button[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+ if(!demo)$('#pw').onclick=()=>pwdView(false);
  if(!demo)$('#salir').onclick=async()=>{await sb.auth.signOut();loginView()};go('home')}
 function go(v,arg){S.view=v;S.arg=arg;
  document.querySelectorAll('nav button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='elab'||v==='edit'?'consulta':v)));
@@ -114,14 +129,23 @@ function go(v,arg){S.view=v;S.arg=arg;
  ({home,nueva,consulta,elab,edit,inv,exp,aj})[v]().catch(e=>$('#main').innerHTML=`<div class="msg err">Error: ${esc(e.message||e)}</div>`)}
 
 // ---------- Inicio ----------
+const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const ACCS=[['smarttag','Smart Tag'],['bateria','Batería'],['cargador','Cargador'],['beacon','Beacon'],['correa','Correa'],['placas','Placas']];
 async function home(){const r=await DB.resumen(),pend=r.filter(b=>b.estado==='Pendiente').sort((a,b)=>a.fecha_ingresado.localeCompare(b.fecha_ingresado));
- const el=r.length-pend.length,pc=r.length?Math.round(el/r.length*100):0;
- $('#main').innerHTML=`<h1>Inicio</h1><div class="card kpi"><div class="donut" style="background:conic-gradient(var(--ok) 0 ${pc}%,var(--warn) 0)"></div>
- <div><div><span class="dot" style="background:var(--warn)"></span>Pendientes: <b>${pend.length}</b></div>
- <div><span class="dot" style="background:var(--ok)"></span>Elaboradas: <b>${el}</b></div><div style="color:var(--mut)">Total: ${r.length}</div></div></div>
- <div class="card"><b>Pendientes (más antiguas primero)</b><table><tr><th>Código</th><th>Ingreso</th><th>Días</th><th>Ubicación</th></tr>
- ${pend.slice(0,200).map(b=>`<tr class="cl" data-c="${esc(b.codigo)}"><td>${esc(b.codigo)}</td><td>${fd(b.fecha_ingresado)}</td><td>${Math.floor((Date.now()-new Date(b.fecha_ingresado+'T00:00'))/864e5)}</td><td>${esc(b.ubicacion)}</td></tr>`).join('')||'<tr><td colspan=4>Sin pendientes 🎉</td></tr>'}</table>
- ${pend.length>200?`<small>Mostrando 200 de ${pend.length}</small>`:''}</div>`;
+ const el=r.length-pend.length,pc=r.length?Math.round(el/r.length*100):0,nm=new Date().getMonth()+1;
+ const minis=ACCS.map(([k,l])=>{const ok=r.filter(b=>b[k]==='Exitosa').length,ko=r.filter(b=>b[k]==='Fallida').length,t=ok+ko,p=t?Math.round(ok/t*100):0;
+  return`<div class="card mini"><b>${l}</b><div class="donut s" style="background:${t?`conic-gradient(var(--ok) 0 ${p}%,var(--bad) 0)`:'var(--bd)'}"></div><small><span class="good">✔ ${ok}</span> · <span class="bad">✖ ${ko}</span></small></div>`}).join('');
+ $('#main').innerHTML=`<h1>Inicio</h1><div class="top">
+ <div class="card kpi"><div class="donut" style="background:conic-gradient(var(--ok) 0 ${pc}%,var(--warn) 0)"></div>
+ <div><div><span class="dot" style="background:var(--warn)"></span>Pendientes: <b>${pend.length}</b></div><div><span class="dot" style="background:var(--ok)"></span>Elaboradas: <b>${el}</b></div><div style="color:var(--mut)">Total: ${r.length}</div></div></div>
+ <div class="card"><div class="row" style="margin-bottom:6px"><b>Por mes</b><select id="hm">${MESES.map((m,i)=>`<option value="${i+1}" ${i+1===nm?'selected':''}>${m}</option>`).join('')}</select><select id="hy">${yearOpts()}</select></div><div id="mb"></div></div></div>
+ <h3 style="margin:14px 0 8px">Pruebas por accesorio</h3><div class="minis">${minis}</div>
+ <div class="card"><b>Pendientes (más antiguas primero)</b><div class="lista" style="margin-top:8px"><table><tr><th>Código</th><th>Ingreso</th><th>Días</th><th>Ubicación</th></tr>
+ ${pend.map(b=>`<tr class="cl" data-c="${esc(b.codigo)}"><td>${esc(b.codigo)}</td><td>${fd(b.fecha_ingresado)}</td><td>${Math.floor((Date.now()-new Date(b.fecha_ingresado+'T00:00'))/864e5)}</td><td>${esc(b.ubicacion)}</td></tr>`).join('')||'<tr><td colspan=4>Sin pendientes 🎉</td></tr>'}</table></div></div>`;
+ const mes=()=>{const pre=$('#hy').value+'-'+String($('#hm').value).padStart(2,'0'),i=r.filter(b=>(b.fecha_ingresado||'').startsWith(pre)).length,e=r.filter(b=>(b.fecha_elaborado||'').startsWith(pre)).length,mx=Math.max(i,e,1);
+  const bar=(l,n,c)=>`<div class="bar"><span>${l}</span><div><i style="width:${n/mx*100}%;background:${c}"></i></div><b>${n}</b></div>`;
+  $('#mb').innerHTML=bar('Ingresadas',i,'var(--pri)')+bar('Elaboradas',e,'var(--ok)')};
+ $('#hm').onchange=$('#hy').onchange=mes;mes();
  document.querySelectorAll('tr.cl').forEach(t=>t.onclick=()=>go('consulta',t.dataset.c))}
 
 // ---------- Nueva bolsa ----------
@@ -153,7 +177,7 @@ function tarjeta(b){const r=v=>v==='Exitosa'?`<span class="good">${v}</span>`:v=
  head=`<div class="f"><b>📦 DATOS DE LA BOLSA</b><br>🆔 Código: ${esc(b.codigo)}<br>📅 Fecha ingreso: ${fd(b.fecha_ingresado)}<br>📌 Estado: ${b.estado==='Pendiente'?'Pendiente':'Elaborado por '+esc(b.elaborado_por)}</div>`;
  if(b.estado==='Pendiente')return`<div class="card">${head}<div class="hr"></div><div class="f"><b>⏳ ESTADO PENDIENTE</b><br>📍 Ubicación: ${esc(b.ubicacion)}</div>
  <div class="row" style="margin-top:10px"><button class="btn" id="elb">Cambiar a elaborado</button>${ACC}</div></div>`;
- return`<div class="card">${head}<div class="hr"></div><div class="f"><b>🛠️ DETALLE DE ELABORACIÓN</b><br>📅 Fecha elaborado: ${fd(b.fecha_elaborado)}<br>⚠️ Manipulación: ${esc(b.manipulacion)}<br>🔌 Pines dañados: ${esc(b.pines)}<br>📍 Ubicación: ${esc(b.ubicacion)}</div></div>
+ return`<div class="card">${head}<div class="hr"></div><div class="f"><b>🛠️ DETALLE DE ELABORACIÓN</b><br>📅 Fecha elaborado: ${fd(b.fecha_elaborado)}<br>⚠️ Manipulación: ${esc(b.manipulacion||'—')}<br>🔌 Pines dañados: ${esc(b.pines||'—')}<br>📍 Ubicación: ${esc(b.ubicacion)}</div></div>
  <div class="card f"><b>Resultado de las pruebas</b><br>📡 SmartTag: ${r(b.smarttag)}<br>🔋 Batería: ${r(b.bateria)}<br>🔌 Cargador: ${r(b.cargador)}<br>📶 Beacon: ${r(b.beacon)}<br>🔗 Correa: ${r(b.correa)}<br>🩹 Placas: ${r(b.placas)}</div><div class="row">${ACC}</div>`}
 async function consulta(){
  $('#main').innerHTML=`<h1>Consulta</h1><div class="card"><div class="row"><input id="q" placeholder="DP0178523 o 2357" style="flex:1;min-width:160px"><select id="yr">${yearOpts()}</select><button class="btn" id="bs">Buscar</button></div></div><div id="out"></div>`;
@@ -171,12 +195,14 @@ async function elab(){const code=S.arg,sel=(id,l,o)=>`<div><label>${l}</label><s
  const T=['Exitosa','Fallida'],YN=['Sí','No'];
  $('#main').innerHTML=`<h1>Elaborar ${esc(code)}</h1><div class="card"><div class="row">
  ${sel('smarttag','Smart Tag',T)}${sel('bateria','Batería',T)}${sel('cargador','Cargador',T)}${sel('beacon','Beacon',T)}${sel('correa','Correa',T)}${sel('placas','Placas',T)}</div>
- <div class="row">${sel('pines','Pines dañados',YN)}${sel('manipulacion','Evidencia manipulación',YN)}${sel('elaborado_por','Elaborado por',S.cfg.operadores)}</div>
- <p style="color:var(--mut)">Ubicación destino: <b>${esc(S.cfg.destino)}</b></p>
+ <div class="row">${sel('pines','Pines dañados',YN)}${sel('manipulacion','Evidencia manipulación',YN)}${sel('elaborado_por','Elaborado por *',S.cfg.operadores)}</div>
+ <p style="color:var(--mut);font-size:13px">Completa al menos una prueba. Pines y manipulación son opcionales. * obligatorio.</p><p style="color:var(--mut)">Ubicación destino: <b>${esc(S.cfg.destino)}</b></p>
  <div class="row"><button class="btn" id="sv">Guardar</button><button class="btn sec" id="cx">Cancelar</button></div><div id="res"></div></div>`;
  $('#cx').onclick=()=>go('consulta',code);
- $('#sv').onclick=safe(async()=>{const k=['smarttag','bateria','cargador','beacon','correa','placas','pines','manipulacion','elaborado_por'],p={};
-  for(const f of k){p[f]=$('#'+f).value;if(!p[f])return $('#res').innerHTML='<div class="msg err">Completa todos los campos</div>'}
+ $('#sv').onclick=safe(async()=>{const T=['smarttag','bateria','cargador','beacon','correa','placas'],p={};
+  [...T,'pines','manipulacion','elaborado_por'].forEach(f=>p[f]=$('#'+f).value||null);
+  if(!T.some(f=>p[f]))return $('#res').innerHTML='<div class="msg err">Completa al menos una prueba (Smart Tag, Batería, Cargador, Beacon, Correa o Placas)</div>';
+  if(!p.elaborado_por)return $('#res').innerHTML='<div class="msg err">Selecciona quién elaboró</div>';
   p.estado='Elaborado';p.fecha_elaborado=today();p.ubicacion=S.cfg.destino;
   await DB.actualizar(code,p);go('consulta',code)})}
 
