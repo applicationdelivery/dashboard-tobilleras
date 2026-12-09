@@ -89,7 +89,8 @@ const DB={
 };
 
 // ---------- Utilidades ----------
-function norm(raw,year){const s=String(raw).trim().toUpperCase().replace(/\s+/g,'');
+function norm(raw,year,legacy){const s=String(raw).trim().toUpperCase().replace(/\s+/g,'');
+ if(legacy&&/^(AA|CC)\d{7}$/.test(s))return s;
  if(/^DP\d{7}$/.test(s))return s;
  const m=s.match(/^(?:CT-?)?(\d{1,6})(?:-(\d{4}))?$/);return m?`CT-${m[1]}-${m[2]||year}`:null}
 const yearOpts=()=>{let o='';for(let y=YEAR-3;y<=YEAR+1;y++)o+=`<option ${y==YEAR?'selected':''}>${y}</option>`;return o};
@@ -182,7 +183,7 @@ function tarjeta(b){const r=v=>v==='Exitosa'?`<span class="good">${v}</span>`:v=
  <div class="card f"><b>Resultado de las pruebas</b><br>📡 SmartTag: ${r(b.smarttag)}<br>🔋 Batería: ${r(b.bateria)}<br>🔌 Cargador: ${r(b.cargador)}<br>📶 Beacon: ${r(b.beacon)}<br>🔗 Correa: ${r(b.correa)}<br>🩹 Placas: ${r(b.placas)}</div><div class="row">${ACC}</div>`}
 async function consulta(){
  $('#main').innerHTML=`<h1>Consulta</h1><div class="card"><div class="row"><input id="q" placeholder="DP0178523 o 2357" style="flex:1;min-width:160px"><select id="yr">${yearOpts()}</select><button class="btn" id="bs">Buscar</button></div></div><div id="out"></div>`;
- const buscar=async(c)=>{const code=c||norm($('#q').value,$('#yr').value);
+ const buscar=async(c)=>{const code=c||norm($('#q').value,$('#yr').value,1);
   if(!code)return $('#out').innerHTML='<div class="msg err">Formato inválido</div>';
   const b=await DB.get(code);if(!b)return $('#out').innerHTML=`<div class="msg err">No se encontró ${esc(code)}</div>`;
   $('#out').innerHTML=tarjeta(b);const eb=$('#elb');if(eb)eb.onclick=()=>go('elab',b.codigo);
@@ -218,7 +219,7 @@ async function edit(){const code=S.arg,b=await DB.get(code);if(!b)throw new Erro
  <div class="row">${sel('pines','Pines dañados',YN)}${sel('manipulacion','Evidencia manipulación',YN)}${sel('elaborado_por','Elaborado por',ops)}</div>`:''}
  <div class="row"><button class="btn" id="sv">Guardar cambios</button><button class="btn sec" id="cx">Cancelar</button></div><div id="res"></div></div>`;
  $('#cx').onclick=()=>go('consulta',code);
- $('#sv').onclick=safe(async()=>{const nc=norm($('#cod').value,YEAR);if(!nc)return $('#res').innerHTML='<div class="msg err">Código con formato inválido</div>';
+ $('#sv').onclick=safe(async()=>{const nc=norm($('#cod').value,YEAR,/^(AA|CC)\d{7}$/.test(code));if(!nc)return $('#res').innerHTML='<div class="msg err">Código con formato inválido</div>';
   if(nc!==code&&await DB.get(nc))return $('#res').innerHTML='<div class="msg err">Ya existe '+esc(nc)+'</div>';
   const p={codigo:nc};if(el)F.forEach(f=>p[f]=$('#'+f).value||null);
   await DB.actualizar(code,p);go('consulta',nc)})}
